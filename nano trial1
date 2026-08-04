@@ -1,0 +1,6 @@
+nano trial1
+Echo "hallo world"
+read -p
+"waiting to prees the button"
+EOF
+
