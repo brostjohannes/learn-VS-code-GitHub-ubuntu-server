@@ -333,11 +333,156 @@ If adding new content to this repository, consider these learning objectives:
 
 ---
 
+## Docker
+
+Docker enables consistent development and execution environments across different machines. Use Docker when working with this repository to ensure reproducibility.
+
+### Prerequisites
+
+```bash
+# Install Docker Desktop or Docker Engine
+# Verify installation
+docker --version
+docker run hello-world  # Test Docker installation
+```
+
+### Dockerfile Structure for This Repository
+
+Create a `Dockerfile` in the repository root for consistent environment setup:
+
+```dockerfile
+# Multi-purpose Docker image for learning environment
+FROM ubuntu:22.04
+
+# Install system dependencies
+RUN apt-get update && apt-get install -y \
+    bash \
+    git \
+    python3 \
+    python3-pip \
+    python3-venv \
+    build-essential \
+    g++ \
+    make \
+    cmake \
+    sqlite3 \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Python packages
+RUN pip3 install openai-whisper
+
+# Set working directory
+WORKDIR /app
+
+# Copy repository contents
+COPY . .
+
+# Default command
+CMD ["/bin/bash"]
+```
+
+### Building and Running Docker Images
+
+```bash
+# Build the Docker image
+docker build -t learn-vscode:latest .
+
+# Run a container interactively
+docker run -it --rm -v $(pwd):/app learn-vscode:latest bash
+
+# Run a specific script
+docker run -it --rm -v $(pwd):/app learn-vscode:latest bash trial1.sh
+
+# Run Python script in container
+docker run -it --rm -v $(pwd):/app learn-vscode:latest python3 script.py
+
+# Run C++ program (build and run)
+docker run -it --rm -v $(pwd):/app learn-vscode:latest bash -c "g++ -std=c++17 -o program program.cpp && ./program"
+```
+
+### Docker Compose for Multi-Service Setup
+
+For more complex workflows (Python + SQLite + Whisper), use `docker-compose.yml`:
+
+```yaml
+version: '3.8'
+
+services:
+  learning-env:
+    build: .
+    container_name: learn-vscode-env
+    volumes:
+      - .:/app
+      - sqlite-data:/data
+    environment:
+      - PYTHONUNBUFFERED=1
+    stdin_open: true
+    tty: true
+    command: /bin/bash
+
+volumes:
+  sqlite-data:
+```
+
+### Running with Docker Compose
+
+```bash
+# Start service and enter shell
+docker-compose up -d
+docker-compose exec learning-env bash
+
+# Stop service
+docker-compose down
+
+# View logs
+docker-compose logs -f learning-env
+```
+
+### Common Docker Patterns for This Repository
+
+**Running Python with dependencies:**
+```bash
+docker run -it --rm -v $(pwd):/app learn-vscode:latest \
+  bash -c "pip install -r requirements.txt && python3 main.py"
+```
+
+**Persisting SQLite databases:**
+```bash
+docker run -it --rm -v $(pwd):/app -v db-volume:/data learn-vscode:latest sqlite3 /data/app.db
+```
+
+**Transcribing audio with Whisper:**
+```bash
+docker run -it --rm -v $(pwd):/app learn-vscode:latest \
+  whisper /app/audio.mp3 --output_format txt --output_dir /app/transcriptions
+```
+
+### Docker Best Practices
+
+- Use `.dockerignore` to exclude unnecessary files:
+  ```
+  .git
+  .gitignore
+  .vscode
+  __pycache__
+  *.db
+  venv/
+  build/
+  ```
+- Keep images small: use `apt-get clean` after `apt-get install`
+- Use named volumes for persistent data (SQLite databases, audio files)
+- Always mount current directory with `-v $(pwd):/app` for code editing
+- Use `--rm` flag to automatically clean up containers after use
+
+---
+
 ## Additional Context
 
 - The repository uses **CodeSight** for code analysis (see `.codesight/default.json`)
 - Git LFS is configured for managing large files
 - No specific build system or testing framework is in use (scripts are standalone)
+- Docker support enables consistent development across Windows, macOS, and Linux
 
 ---
 
