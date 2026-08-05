@@ -1,5 +1,3 @@
-def build_database():
-    return build_schema()
 import sqlite3
 import os
 from datetime import datetime
@@ -55,6 +53,10 @@ def build_schema():
     print(f"✅ Database built successfully at: {DB_PATH}")
     print("   - Table 'patients' (IDnr) and 'encounters' (recordnr) created.")
 
+# --- WRAPPER for build_database (so your old calls still work) ---
+def build_database():
+    return build_schema()
+
 # --- LOGIC 1: Find existing patient by name+phone, or create a new one (NEW IDnr) ---
 def find_or_create_patient(first_name, last_name, address=None, phone=None):
     """
@@ -91,36 +93,25 @@ def find_or_create_patient(first_name, last_name, address=None, phone=None):
     return patient_id
 
 # --- LOGIC 2: Add a daily contact (generates a NEW recordnr automatically) ---
-def add_encounter(patient_id, complaints, symptoms, voice_audio_path=None):
+def add_encounter(patient_id, complaints, symptoms, voice_audio_path=None, transcribed_text=None):
     """
     Adds a new visit/contact for a given patient.
-    Automatically generates a new 'recordnr' (encounter_id).
-    If voice_audio_path is provided, it simulates the transcription/translation process.
+    Generates a new 'recordnr' (encounter_id).
+    If transcribed_text is provided (from Whisper), it stores it.
+    Otherwise, it checks the audio file and stores a placeholder.
     """
-    transcribed_text = None
-    
-    # --- VOICE PROCESSING PLACEHOLDER (Blaan/Cebuano -> English) ---
-    if voice_audio_path and os.path.exists(voice_audio_path):
-        print(f"🎤 Processing voice file: {voice_audio_path}")
+    # If no transcribed text was passed, but an audio file exists, set a placeholder
+    if transcribed_text is None and voice_audio_path and os.path.exists(voice_audio_path):
+        transcribed_text = "[PLACEHOLDER: Use intake_test.py to transcribe]"
         
-        # TODO: In your final project, integrate Whisper here (from your other branch).
-        # 1. Whisper transcribes Blaan/Cebuano audio to text (Cebuano script).
-        # 2. Use Google Translate / LibreTranslate to convert Cebuano -> English.
-        # For this exercise, we just store a placeholder.
-        transcribed_text = "[PLACEHOLDER: Translated English text from Blaan/Cebuano]"
-        
-        # --- FIX I/O ERROR: If file exists but is corrupted, handle it ---
+        # Check if the file is readable (I/O error fix)
         try:
             with open(voice_audio_path, 'rb') as f:
-                # Just check if we can read the first byte (validates file access)
                 f.read(1)
-            print("   ✅ Audio file is readable.")
+            print(f"🎤 Audio file is readable: {voice_audio_path}")
         except Exception as e:
-            print(f"   ❌ Error reading audio file: {e}")
+            print(f"❌ Error reading audio file: {e}")
             transcribed_text = "[ERROR: Could not read audio file]"
-    else:
-        if voice_audio_path:
-            print(f"⚠️ Warning: Audio file not found at '{voice_audio_path}'")
     
     # Insert the encounter (this generates a NEW recordnr)
     conn = get_conn()
@@ -159,38 +150,44 @@ def view_patient_history(patient_id):
         print(f"    Symptoms: {row['symptoms']}")
         print(f"    Translation: {row['transcribed_text_english']}\n")
 
-# ---------------------- CLI ENTRYPOINT ----------------------
+# ---------------------- COMMAND LINE INTERFACE (TESTING) ----------------------
 if __name__ == "__main__":
     import argparse
 
     parser = argparse.ArgumentParser(
-        description="Patient clinic DB helper: build DB, add patients/encounters, simulate, and view history."
+        description="Patient clinic DB helper: build, add patients, add encounters, view history."
     )
-    subparsers = parser.add_subparsers(dest='cmd')
+    subparsers = parser.add_subparsers(dest='cmd', required=True)
 
-    subparsers.add_parser('build', help='Create database schema')
+    # 1. Build command
+    subparsers.add_parser('build', help='Create the database schema (tables).')
 
-    p_add = subparsers.add_parser('add-patient', help='Add or find a patient')
+    # 2. Add patient command
+    p_add = subparsers.add_parser('add-patient', help='Add or find a patient by name and phone')
     p_add.add_argument('--first-name', required=True)
     p_add.add_argument('--last-name', required=True)
     p_add.add_argument('--address', default=None)
-    p_add.add_argument('--phone', default=None)
+    p_add.add_argument('--phone', required=True)
 
-    p_enc = subparsers.add_parser('add-encounter', help='Add an encounter for an existing patient')
+    # 3. Add encounter command
+    p_enc = subparsers.add_parser('add-encounter', help='Add an encounter (visit) for a patient')
     p_enc.add_argument('--patient-id', type=int, required=True)
     p_enc.add_argument('--complaints', required=True)
     p_enc.add_argument('--symptoms', required=True)
     p_enc.add_argument('--voice-audio-path', default=None)
 
-    subparsers.add_parser('simulate', help='Run the example simulation (same as before)')
-
+    # 4. View history command
     p_view = subparsers.add_parser('view-history', help='Show all encounters for a patient')
     p_view.add_argument('--patient-id', type=int, required=True)
+
+    # 5. Simulate command (for quick demo)
+    subparsers.add_parser('simulate', help='Run the example simulation (Maria Santos)')
 
     args = parser.parse_args()
 
     if args.cmd == 'build':
         build_schema()
+
     elif args.cmd == 'add-patient':
         pid = find_or_create_patient(
             first_name=args.first_name,
@@ -198,39 +195,41 @@ if __name__ == "__main__":
             address=args.address,
             phone=args.phone
         )
-        print(pid)
+        print(f"Patient IDnr: {pid}")
+
     elif args.cmd == 'add-encounter':
-        enc_id = add_encounter(
+        add_encounter(
             patient_id=args.patient_id,
             complaints=args.complaints,
             symptoms=args.symptoms,
             voice_audio_path=args.voice_audio_path
         )
-        print(enc_id)
+
+    elif args.cmd == 'view-history':
+        view_patient_history(args.patient_id)
+
     elif args.cmd == 'simulate':
-        # Reuse the original simulation for convenience
         build_schema()
         print("\n--- SIMULATING DAILY PATIENT INTAKE ---")
-        p_id_1 = find_or_create_patient(
+        p_id = find_or_create_patient(
             first_name="Maria",
             last_name="Santos",
             address="Barangay 5, General Santos",
             phone="09181234567"
         )
         add_encounter(
-            patient_id=p_id_1,
+            patient_id=p_id,
             complaints="Sakit sa ulo ug hilanat",
             symptoms="Temperature 38.2C, pale conjunctiva",
             voice_audio_path=os.path.join(VOICE_DIR, "maria_visit1.wav")
         )
         add_encounter(
-            patient_id=p_id_1,
+            patient_id=p_id,
             complaints="Nagkurog ang tiyan",
             symptoms="Abdominal tenderness, nausea",
             voice_audio_path=os.path.join(VOICE_DIR, "maria_visit2.wav")
         )
-        view_patient_history(p_id_1)
-    elif args.cmd == 'view-history':
-        view_patient_history(args.patient_id)
+        view_patient_history(p_id)
+
     else:
         parser.print_help()
